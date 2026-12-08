@@ -1,0 +1,136 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Lux Water",
+        "description": "Enter your Lux Water credentials.",
+        "data": {
+          "login": "Email",
+          "password": "Password"
+        }
+      },
+      "settings": {
+        "title": "Order & My Notifications",
+        "data": {
+          "address_id": "Delivery address",
+          "comment": "Order comment",
+          "my_enabled": "Send My notifications",
+          "my_url": "API URL",
+          "my_token": "API Token",
+          "my_events": "Notification types"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate Lux Water",
+        "data": {
+          "login": "Email",
+          "password": "Password"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Lux Water",
+        "data": {
+          "login": "Email",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_email": "Invalid email address.",
+      "invalid_auth": "Invalid email or password.",
+      "cannot_connect": "Failed to connect to Lux Water.",
+      "captcha_required": "CAPTCHA or SMS confirmation required.",
+      "no_addresses": "No saved delivery addresses found."
+    },
+    "abort": {
+      "already_configured": "Account is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Lux Water Settings",
+        "data": {
+          "login": "Email",
+          "password": "Password",
+          "address_id": "Delivery address",
+          "comment": "Order comment",
+          "my_enabled": "Send My notifications",
+          "my_url": "API URL",
+          "my_token": "API Token",
+          "my_events": "Notification types",
+          "resolve_uncertain": "Confirm order history checked and unlock ordering"
+        }
+      },
+      "my_queue": {
+        "title": "My Notification Queue",
+        "description": "My URL or token changed while unsent notifications remain in the queue. Choose what to do with the old queue.",
+        "data": {
+          "my_queue_action": "Action with old queue"
+        }
+      }
+    },
+    "error": {
+      "invalid_email": "Invalid email address.",
+      "invalid_auth": "Invalid email or password.",
+      "cannot_connect": "Failed to connect to Lux Water.",
+      "captcha_required": "CAPTCHA or SMS confirmation required.",
+      "no_addresses": "No saved delivery addresses found.",
+      "cannot_resolve_uncertain": "Failed to verify order history. Ordering remains locked."
+    }
+  },
+  "selector": {
+    "my_events": {
+      "options": {
+        "order_success": "Successful orders",
+        "auth_error": "Authorization errors",
+        "order_error": "Order errors",
+        "order_uncertain": "Critical events",
+        "delivery_unavailable": "Delivery unavailable",
+        "product_unavailable": "Product unavailable",
+        "payment_unavailable": "Courier card unavailable",
+        "duplicate_blocked": "Duplicate blocked",
+        "order_started": "Informational events"
+      }
+    },
+    "my_queue_action": {
+      "options": {
+        "keep": "Keep old queue",
+        "delete": "Delete old queue"
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "order": {
+        "name": "Order"
+      },
+      "test_notification": {
+        "name": "Test notification"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status"
+      },
+      "last_order": {
+        "name": "Last order"
+      },
+      "last_order_date": {
+        "name": "Last order date"
+      },
+      "delivery_date": {
+        "name": "Delivery date"
+      },
+      "order_price": {
+        "name": "Order price"
+      },
+      "notification_status": {
+        "name": "Notification status"
+      },
+      "notification_queue": {
+        "name": "Notification queue"
+      }
+    }
+  }
+}

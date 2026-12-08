@@ -1,0 +1,136 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Lux Water",
+        "description": "Введите учётные данные «Люкс Вода».",
+        "data": {
+          "login": "Электронная почта",
+          "password": "Пароль"
+        }
+      },
+      "settings": {
+        "title": "Оформление заказа и уведомления My",
+        "data": {
+          "address_id": "Адрес доставки",
+          "comment": "Комментарий к заказу",
+          "my_enabled": "Отправлять уведомления",
+          "my_url": "API URL",
+          "my_token": "API Token",
+          "my_events": "Типы уведомлений"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Повторная авторизация Lux Water",
+        "data": {
+          "login": "Электронная почта",
+          "password": "Пароль"
+        }
+      },
+      "reconfigure": {
+        "title": "Изменение учётных данных Lux Water",
+        "data": {
+          "login": "Электронная почта",
+          "password": "Пароль"
+        }
+      }
+    },
+    "error": {
+      "invalid_email": "Некорректный адрес электронной почты.",
+      "invalid_auth": "Неверная электронная почта или пароль.",
+      "cannot_connect": "Не удалось подключиться к Lux Water.",
+      "captcha_required": "Требуется CAPTCHA или SMS-подтверждение.",
+      "no_addresses": "Не найдены сохранённые адреса доставки."
+    },
+    "abort": {
+      "already_configured": "Эта учётная запись уже настроена."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Настройки интеграции Lux Water",
+        "data": {
+          "login": "Электронная почта",
+          "password": "Пароль",
+          "address_id": "Адрес доставки",
+          "comment": "Комментарий к заказу",
+          "my_enabled": "Отправлять уведомления",
+          "my_url": "API URL",
+          "my_token": "API Token",
+          "my_events": "Типы уведомлений",
+          "resolve_uncertain": "Подтвердить проверку истории и разблокировать заказы"
+        }
+      },
+      "my_queue": {
+        "title": "Очередь уведомлений My",
+        "description": "URL или токен My изменены, но в очереди остались неотправленные уведомления. Выберите действие со старой очередью.",
+        "data": {
+          "my_queue_action": "Действие со старой очередью"
+        }
+      }
+    },
+    "error": {
+      "invalid_email": "Некорректный адрес электронной почты.",
+      "invalid_auth": "Неверная электронная почта или пароль.",
+      "cannot_connect": "Не удалось подключиться к Lux Water.",
+      "captcha_required": "Требуется CAPTCHA или SMS-подтверждение.",
+      "no_addresses": "Не найдены сохранённые адреса доставки.",
+      "cannot_resolve_uncertain": "Не удалось проверить историю заказов. Блокировка сохранена."
+    }
+  },
+  "selector": {
+    "my_events": {
+      "options": {
+        "order_success": "Успешные заказы",
+        "auth_error": "Ошибки авторизации",
+        "order_error": "Ошибки оформления",
+        "order_uncertain": "Критические события",
+        "delivery_unavailable": "Доставка недоступна",
+        "product_unavailable": "Товар недоступен",
+        "payment_unavailable": "Оплата картой недоступна",
+        "duplicate_blocked": "Предупреждения о дублях",
+        "order_started": "Информационные события"
+      }
+    },
+    "my_queue_action": {
+      "options": {
+        "keep": "Сохранить старую очередь",
+        "delete": "Удалить старую очередь"
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "order": {
+        "name": "Заказать воду"
+      },
+      "test_notification": {
+        "name": "Тест уведомления"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Состояние"
+      },
+      "last_order": {
+        "name": "Последний заказ"
+      },
+      "last_order_date": {
+        "name": "Время оформления"
+      },
+      "delivery_date": {
+        "name": "Дата доставки"
+      },
+      "order_price": {
+        "name": "Стоимость"
+      },
+      "notification_status": {
+        "name": "Состояние уведомлений"
+      },
+      "notification_queue": {
+        "name": "Очередь уведомлений"
+      }
+    }
+  }
+}

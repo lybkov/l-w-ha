@@ -1,0 +1,10 @@
+lux_water_test_config.json
+.venv/
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+M1/
+M2/
+M3/
+.pytest_cache/
