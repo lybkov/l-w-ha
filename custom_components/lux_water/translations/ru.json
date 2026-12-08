@@ -14,10 +14,14 @@
         "data": {
           "address_id": "Адрес доставки",
           "comment": "Комментарий к заказу",
+          "require_confirmation": "Требовать подтверждение заказа",
           "my_enabled": "Отправлять уведомления",
           "my_url": "API URL",
           "my_token": "API Token",
           "my_events": "Типы уведомлений"
+        },
+        "data_description": {
+          "require_confirmation": "Запрашивать подтверждение перед оформлением заказа воды."
         }
       },
       "reauth_confirm": {
@@ -55,11 +59,15 @@
           "password": "Пароль",
           "address_id": "Адрес доставки",
           "comment": "Комментарий к заказу",
+          "require_confirmation": "Требовать подтверждение заказа",
           "my_enabled": "Отправлять уведомления",
           "my_url": "API URL",
           "my_token": "API Token",
           "my_events": "Типы уведомлений",
           "resolve_uncertain": "Подтвердить проверку истории и разблокировать заказы"
+        },
+        "data_description": {
+          "require_confirmation": "Запрашивать подтверждение перед оформлением заказа воды."
         }
       },
       "my_queue": {

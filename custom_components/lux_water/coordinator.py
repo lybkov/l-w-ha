@@ -12,7 +12,8 @@ from zoneinfo import ZoneInfo
 import httpx
 from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
@@ -26,10 +27,13 @@ from .const import (
     CONF_MY_TOKEN,
     CONF_MY_URL,
     CONF_PASSWORD,
+    CONF_REQUIRE_CONFIRMATION,
+    CONFIRMATION_TIMEOUT_SECONDS,
     COURIER_CARD_NAME,
     DEFAULT_COMMENT,
     DEFAULT_MY_EVENTS,
     DEFAULT_MY_URL,
+    DEFAULT_REQUIRE_CONFIRMATION,
     DOMAIN,
     EVENT_AUTH_ERROR,
     EVENT_DELIVERY_UNAVAILABLE,
@@ -44,6 +48,7 @@ from .const import (
     PRODUCT_ID,
     PRODUCT_NAME,
     PRODUCT_QUANTITY,
+    STATUS_AWAITING_CONFIRMATION,
     STATUS_ERROR,
     STATUS_ORDERING,
     STATUS_READY,
@@ -53,6 +58,8 @@ from .const import (
 from .notifications import MyNotifier
 
 _LOGGER = logging.getLogger(__name__)
+ACTION_CONFIRM_PREFIX = "LUX_WATER_CONFIRM_"
+ACTION_CANCEL_PREFIX = "LUX_WATER_CANCEL_"
 
 
 def _norm_text(value: Any) -> str:
@@ -159,8 +166,12 @@ class LuxWaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._order_lock = asyncio.Lock()
         self._active_order_task: asyncio.Task[Any] | None = None
         self._shutting_down = False
+        self._confirmation_timeout: float = CONFIRMATION_TIMEOUT_SECONDS
+        self._confirmation_timer_unsub: CALLBACK_TYPE | None = None
+        self._unsub_action_listener: CALLBACK_TYPE | None = None
         self._state: dict[str, Any] = {
             "status": STATUS_READY,
+            "pending_confirmation": None,
             "pending_operation": None,
             "last_order": None,
             "last_error": None,
@@ -173,6 +184,7 @@ class LuxWaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         last_order = self._state.get("last_order") or {}
         return {
             "status": self._state.get("status", STATUS_READY),
+            "pending_confirmation": self._state.get("pending_confirmation"),
             "pending_operation": self._state.get("pending_operation"),
             "last_order_id": last_order.get("id"),
             "last_order_date": last_order.get("created_at"),
@@ -203,12 +215,28 @@ class LuxWaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             token=str(cfg.get(CONF_MY_TOKEN, "")),
             enabled_events=list(cfg.get(CONF_MY_EVENTS, DEFAULT_MY_EVENTS)),
         )
+        if (
+            self._state.get("pending_confirmation")
+            or self._state.get("status") == STATUS_AWAITING_CONFIRMATION
+        ):
+            self._state["pending_confirmation"] = None
+            if self._state.get("status") == STATUS_AWAITING_CONFIRMATION:
+                self._state["status"] = STATUS_READY
+            await self._safe_save_state()
         if self._state.get("pending_operation") or self._state.get("status") == STATUS_ORDERING:
             await self._reconcile_pending()
+        self._unsub_action_listener = self.hass.bus.async_listen(
+            "mobile_app_notification_action",
+            self._handle_notification_action,
+        )
         self.async_set_updated_data(self._build_data())
 
     async def async_shutdown(self) -> None:
         self._shutting_down = True
+        self._cancel_confirmation_timer()
+        if self._unsub_action_listener is not None:
+            self._unsub_action_listener()
+            self._unsub_action_listener = None
         if self._active_order_task and not self._active_order_task.done():
             self._active_order_task.cancel()
             try:
@@ -410,7 +438,159 @@ class LuxWaterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._state["last_error"] = None
         await self._save_state()
 
+    def _cancel_confirmation_timer(self) -> None:
+        if self._confirmation_timer_unsub is not None:
+            self._confirmation_timer_unsub()
+            self._confirmation_timer_unsub = None
+
+    @callback
+    def _handle_notification_action(self, event: Event) -> None:
+        action = str((event.data or {}).get("action") or "")
+        if action.startswith(ACTION_CONFIRM_PREFIX):
+            op_id = action[len(ACTION_CONFIRM_PREFIX):]
+            self.hass.async_create_task(self.async_confirm_order(op_id))
+        elif action.startswith(ACTION_CANCEL_PREFIX):
+            op_id = action[len(ACTION_CANCEL_PREFIX):]
+            self.hass.async_create_task(self.async_cancel_confirmation(op_id))
+
+    async def _send_confirmation_notification(self, operation_id: str) -> bool:
+        services = self.hass.services.async_services().get("notify", {})
+        targets = [name for name in services if name.startswith("mobile_app_")]
+        if not targets and "notify" in services:
+            targets = ["notify"]
+        if not targets:
+            return False
+        payload = {
+            "title": "Люкс Вода — подтвердите заказ",
+            "message": "Заказать 2 бутылки воды (19 л) на завтра, оплата картой курьеру?",
+            "data": {
+                "tag": f"lux_water_confirm_{self.entry.entry_id}",
+                "actions": [
+                    {
+                        "action": f"{ACTION_CONFIRM_PREFIX}{operation_id}",
+                        "title": "Подтвердить заказ",
+                    },
+                    {
+                        "action": f"{ACTION_CANCEL_PREFIX}{operation_id}",
+                        "title": "Отменить",
+                        "destructive": True,
+                    },
+                ],
+            },
+        }
+        sent = False
+        for target in targets:
+            try:
+                await self.hass.services.async_call("notify", target, payload, blocking=True)
+                sent = True
+            except Exception as exc:
+                _LOGGER.warning("Confirmation notify.%s failed: %s", target, type(exc).__name__)
+        return sent
+
+    async def _request_confirmation(self) -> None:
+        existing = self._state.get("pending_confirmation")
+        if existing and time.time() < float(existing.get("expires_ts") or 0):
+            return
+
+        self._cancel_confirmation_timer()
+        op_id = uuid4().hex[:16]
+        now_ts = time.time()
+        self._state["pending_confirmation"] = {
+            "operation_id": op_id,
+            "created_ts": now_ts,
+            "expires_ts": now_ts + self._confirmation_timeout,
+        }
+        self._state["status"] = STATUS_AWAITING_CONFIRMATION
+        self._state["last_error"] = None
+        if not await self._safe_save_state():
+            self._state["pending_confirmation"] = None
+            self._state["status"] = STATUS_ERROR
+            self._state["last_error"] = "Ошибка сохранения состояния подтверждения"
+            self.async_set_updated_data(self._build_data())
+            self._ha_notify("order_result", "Lux Water: Ошибка оформления", self._state["last_error"])
+            return
+
+        if not await self._send_confirmation_notification(op_id):
+            self._state["pending_confirmation"] = None
+            self._state["status"] = STATUS_ERROR
+            self._state["last_error"] = "Не найден сервис мобильных уведомлений для подтверждения заказа"
+            await self._safe_save_state()
+            self._ha_notify("order_result", "Lux Water: Ошибка подтверждения", self._state["last_error"])
+            return
+
+        @callback
+        def _on_timeout(_now: Any) -> None:
+            self.hass.async_create_task(self.async_expire_confirmation(op_id))
+
+        self._confirmation_timer_unsub = async_call_later(
+            self.hass,
+            self._confirmation_timeout,
+            _on_timeout,
+        )
+
+    async def async_expire_confirmation(self, operation_id: str) -> None:
+        pending_conf = self._state.get("pending_confirmation")
+        if not pending_conf or str(pending_conf.get("operation_id")) != str(operation_id):
+            return
+        self._cancel_confirmation_timer()
+        self._state["pending_confirmation"] = None
+        if self._state.get("status") == STATUS_AWAITING_CONFIRMATION:
+            self._state["status"] = STATUS_READY
+        await self._safe_save_state()
+
+    async def async_cancel_confirmation(self, operation_id: str) -> bool:
+        pending_conf = self._state.get("pending_confirmation")
+        if not pending_conf or str(pending_conf.get("operation_id")) != str(operation_id):
+            return False
+        self._cancel_confirmation_timer()
+        self._state["pending_confirmation"] = None
+        if self._state.get("status") == STATUS_AWAITING_CONFIRMATION:
+            self._state["status"] = STATUS_READY
+        await self._safe_save_state()
+        return True
+
+    async def async_confirm_order(self, operation_id: str) -> bool:
+        pending_conf = self._state.get("pending_confirmation")
+        if not pending_conf or str(pending_conf.get("operation_id")) != str(operation_id):
+            return False
+        if time.time() > float(pending_conf.get("expires_ts") or 0):
+            await self.async_expire_confirmation(operation_id)
+            return False
+        self._cancel_confirmation_timer()
+        self._state["pending_confirmation"] = None
+        self._state["status"] = STATUS_READY
+        await self._safe_save_state()
+        await self._execute_order()
+        return True
+
     async def async_place_order(self) -> None:
+        if self._order_lock.locked():
+            await self._notify(
+                EVENT_DUPLICATE_BLOCKED,
+                f"lux-water-dup-{uuid4()}",
+                "Повторный заказ заблокирован",
+                "Операция оформления уже выполняется.",
+            )
+            return
+
+        if self._state.get("status") == STATUS_UNCERTAIN or self._state.get("pending_operation"):
+            msg = "Результат предыдущего оформления не подтверждён. Повторный заказ заблокирован."
+            await self._notify(
+                EVENT_ORDER_UNCERTAIN,
+                f"lux-water-uncertain-{uuid4()}",
+                "Требуется проверка заказа",
+                msg,
+            )
+            self._ha_notify("order_result", "Lux Water: Требуется проверка заказа", msg)
+            return
+
+        if bool(self._cfg().get(CONF_REQUIRE_CONFIRMATION, DEFAULT_REQUIRE_CONFIRMATION)):
+            await self._request_confirmation()
+            return
+
+        await self._execute_order()
+
+    async def _execute_order(self) -> None:
         if self._order_lock.locked():
             await self._notify(
                 EVENT_DUPLICATE_BLOCKED,

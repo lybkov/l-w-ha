@@ -21,10 +21,12 @@ from .const import (
     CONF_MY_TOKEN,
     CONF_MY_URL,
     CONF_PASSWORD,
+    CONF_REQUIRE_CONFIRMATION,
     CONF_RESOLVE_UNCERTAIN,
     DEFAULT_COMMENT,
     DEFAULT_MY_EVENTS,
     DEFAULT_MY_URL,
+    DEFAULT_REQUIRE_CONFIRMATION,
     DOMAIN,
     EVENT_LEVELS,
     QUEUE_ACTION_DELETE,
@@ -149,6 +151,9 @@ class LuxWaterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_ADDRESS_ID: str(addr["ID"]),
                 CONF_ADDRESS_NAME: str(addr.get("UF_NAME") or ""),
                 CONF_COMMENT: user_input.get(CONF_COMMENT, DEFAULT_COMMENT),
+                CONF_REQUIRE_CONFIRMATION: bool(
+                    user_input.get(CONF_REQUIRE_CONFIRMATION, DEFAULT_REQUIRE_CONFIRMATION)
+                ),
                 CONF_MY_ENABLED: bool(user_input.get(CONF_MY_ENABLED, False)),
                 CONF_MY_URL: user_input.get(CONF_MY_URL, DEFAULT_MY_URL),
                 CONF_MY_TOKEN: user_input.get(CONF_MY_TOKEN, ""),
@@ -175,6 +180,7 @@ class LuxWaterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
         schema_dict.update({
             vol.Optional(CONF_COMMENT, default=DEFAULT_COMMENT): str,
+            vol.Optional(CONF_REQUIRE_CONFIRMATION, default=DEFAULT_REQUIRE_CONFIRMATION): bool,
             vol.Optional(CONF_MY_ENABLED, default=False): bool,
             vol.Optional(CONF_MY_URL, default=DEFAULT_MY_URL): str,
             vol.Optional(CONF_MY_TOKEN, default=""): str,
@@ -322,6 +328,9 @@ class LuxWaterOptionsFlow(config_entries.OptionsFlow):
                     CONF_ADDRESS_ID: addr_id,
                     CONF_ADDRESS_NAME: str(addr.get("UF_NAME")) if addr else current.get(CONF_ADDRESS_NAME, ""),
                     CONF_COMMENT: user_input.get(CONF_COMMENT, DEFAULT_COMMENT),
+                    CONF_REQUIRE_CONFIRMATION: bool(
+                        user_input.get(CONF_REQUIRE_CONFIRMATION, DEFAULT_REQUIRE_CONFIRMATION)
+                    ),
                     CONF_MY_ENABLED: bool(user_input.get(CONF_MY_ENABLED, False)),
                     CONF_MY_URL: new_url,
                     CONF_MY_TOKEN: new_token,
@@ -358,6 +367,10 @@ class LuxWaterOptionsFlow(config_entries.OptionsFlow):
             )
         schema_dict.update({
             vol.Optional(CONF_COMMENT, default=current.get(CONF_COMMENT, DEFAULT_COMMENT)): str,
+            vol.Optional(
+                CONF_REQUIRE_CONFIRMATION,
+                default=bool(current.get(CONF_REQUIRE_CONFIRMATION, DEFAULT_REQUIRE_CONFIRMATION)),
+            ): bool,
             vol.Optional(CONF_MY_ENABLED, default=bool(current.get(CONF_MY_ENABLED, False))): bool,
             vol.Optional(CONF_MY_URL, default=current.get(CONF_MY_URL, DEFAULT_MY_URL)): str,
             vol.Optional(CONF_MY_TOKEN, default=current.get(CONF_MY_TOKEN, "")): str,

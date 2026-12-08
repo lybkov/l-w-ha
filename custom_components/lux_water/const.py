@@ -27,9 +27,12 @@ CONF_MY_URL = "my_url"
 CONF_MY_TOKEN = "my_token"
 CONF_MY_EVENTS = "my_events"
 CONF_RESOLVE_UNCERTAIN = "resolve_uncertain"
+CONF_REQUIRE_CONFIRMATION = "require_confirmation"
 
 DEFAULT_COMMENT = "Позвоните перед доставкой"
 DEFAULT_MY_URL = "https://my.lybkov.ru/api/v1/notifications"
+DEFAULT_REQUIRE_CONFIRMATION = False
+CONFIRMATION_TIMEOUT_SECONDS = 300
 
 EVENT_ORDER_SUCCESS = "order_success"
 EVENT_AUTH_ERROR = "auth_error"
@@ -65,6 +68,7 @@ DEFAULT_MY_EVENTS = [
 ]
 
 STATUS_READY = "ready"
+STATUS_AWAITING_CONFIRMATION = "awaiting_confirmation"
 STATUS_ORDERING = "ordering"
 STATUS_UNCERTAIN = "uncertain"
 STATUS_ERROR = "error"

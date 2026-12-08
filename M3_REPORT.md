@@ -26,13 +26,40 @@
 - **Реальная проверка (read-only):** выполнена авторизация по email и паролю из тестовой конфигурации через `LuxWaterApi.login()`, затем `get_init_data()` (`isAuthorized: true`, 1 адрес) и `get_orders()` (10 заказов) — без изменения корзины и без создания заказа.
 - **GUI и миграция:** добавлена валидация формата email (`is_valid_email`) в `ConfigFlow` (`user`, `reauth_confirm`, `reconfigure`) и `OptionsFlow`; обновлены `strings.json`, `translations/ru.json`, `translations/en.json`; реализована миграция `v1 -> v2` (`async_migrate_entry`) и автоматический запрос `reauth` при обнаружении невалидного email/телефона в сохранённых настройках с полным сохранением адреса, комментария и настроек My.
 
-## 3. Результаты автоматического тестирования
+## 3. Опциональное подтверждение заказа и интеграция с Siri
+
+- Добавлен параметр `CONF_REQUIRE_CONFIRMATION = "require_confirmation"` (`DEFAULT_REQUIRE_CONFIRMATION = False`) в `OptionsFlow` и `ConfigFlow` с локализацией (`strings.json`, `translations/ru.json`, `translations/en.json`), применяемый без перезапуска Home Assistant.
+- При выключенном подтверждении (`False`, по умолчанию) нажатие `button.lux_water_order` (включая Siri / HomeKit Bridge) сразу запускает проверку параметров, оформление, сверку истории и уведомление My без отправки запроса подтверждения на iPhone.
+- При включённом подтверждении (`True`) отправляется интерактивное уведомление `notify.mobile_app_*` («Люкс Вода — подтвердите заказ», «Подтвердить заказ» / «Отменить») с уникальным `operation_id`, тайм-аутом 5 минут (`300` с), защитой от повторных/просроченных/чужих подтверждений, отделением состояния `awaiting_confirmation` от `uncertain` и автоматической отменой неподтверждённых запросов при перезапуске HA.
+
+### Чек-лист дополнения M3 (16 / 16)
+
+| Проверка | Статус |
+| --- | --- |
+| Настройка подтверждения доступна через GUI | Выполнено (`test_default_confirmation_off_and_options_flow_persistence`) |
+| По умолчанию подтверждение выключено | Выполнено (`DEFAULT_REQUIRE_CONFIRMATION = False`) |
+| Настройка сохраняется после перезапуска | Выполнено (`entry.options` + reload) |
+| Заказ запускается без подтверждения | Выполнено (`test_order_without_confirmation_no_iphone_prompt_and_siri_button`) |
+| При выключенном подтверждении запрос на iPhone не приходит | Выполнено (`notify_calls == []`) |
+| При включённом подтверждении заказ ожидает ответа | Выполнено (`STATUS_AWAITING_CONFIRMATION`) |
+| Подтверждение запускает оформление | Выполнено (`test_confirmation_flow_confirm_duplicate_and_wrong_id`) |
+| Отмена не создаёт заказ | Выполнено (`test_confirmation_cancel_does_not_touch_cart_or_create_order`) |
+| Тайм-аут отменяет операцию | Выполнено (`test_confirmation_timeout_cancels_and_ignores_expired_confirm`) |
+| Просроченное подтверждение игнорируется | Выполнено (`test_confirmation_timeout_cancels_and_ignores_expired_confirm`) |
+| Повторное подтверждение игнорируется | Выполнено (`test_confirmation_flow_confirm_duplicate_and_wrong_id`) |
+| Параллельные команды блокируются | Выполнено (`test_parallel_confirmation_and_live_options_toggle_without_restart`) |
+| Перезапуск отменяет неподтверждённый запрос | Выполнено (`test_restart_cancels_unconfirmed_request_without_uncertain`) |
+| Настройка применяется без перезапуска | Выполнено (`test_parallel_confirmation_and_live_options_toggle_without_restart`) |
+| Существующие настройки и сущности сохранены | Выполнено (`test_setup_entities_button_press_and_options_queue_choice`) |
+| Уведомление об успехе отправляется только после проверки заказа | Выполнено (`test_order_without_confirmation_no_iphone_prompt_and_siri_button`) |
+
+## 4. Результаты автоматического тестирования
 
 - **Среда:** реальное окружение **Home Assistant 2026.2.3** (`pytest 9.2.0`, `pytest-asyncio 1.5.0`, `httpx.MockTransport` для имитации HTTP-ответов).
-- **Выполнено тестов:** **25 / 25 PASSED** (`tests/test_api_and_security.py`, `tests/test_notifications.py`, `tests/test_coordinator.py`, `tests/test_ha_integration.py`).
+- **Выполнено тестов:** **33 / 33 PASSED** (`tests/test_api_and_security.py`, `tests/test_notifications.py`, `tests/test_coordinator.py`, `tests/test_ha_integration.py`, `tests/test_confirmation.py`).
 - **Дополнительно:** реальная read-only проверка email-авторизации на `https://l-w.ru` — успешно.
 
-## 4. Непроверенные сценарии и ограничения
+## 5. Непроверенные сценарии и ограничения
 
 - Реальный заказ в `l-w.ru` на этапе M3 не создавался (запрещено требованиями ТЗ; перенесено на M4).
 - Реальная отправка уведомления в боевой сервис My не выполнялась (отсутствовал токен боевого My; логика проверена на `httpx.MockTransport` для всех кодов ответа).

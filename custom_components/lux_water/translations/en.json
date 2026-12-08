@@ -14,10 +14,14 @@
         "data": {
           "address_id": "Delivery address",
           "comment": "Order comment",
+          "require_confirmation": "Require order confirmation",
           "my_enabled": "Send My notifications",
           "my_url": "API URL",
           "my_token": "API Token",
           "my_events": "Notification types"
+        },
+        "data_description": {
+          "require_confirmation": "Ask for confirmation before placing a water order."
         }
       },
       "reauth_confirm": {
@@ -55,11 +59,15 @@
           "password": "Password",
           "address_id": "Delivery address",
           "comment": "Order comment",
+          "require_confirmation": "Require order confirmation",
           "my_enabled": "Send My notifications",
           "my_url": "API URL",
           "my_token": "API Token",
           "my_events": "Notification types",
           "resolve_uncertain": "Confirm order history checked and unlock ordering"
+        },
+        "data_description": {
+          "require_confirmation": "Ask for confirmation before placing a water order."
         }
       },
       "my_queue": {
