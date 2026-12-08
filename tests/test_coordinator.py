@@ -186,8 +186,14 @@ async def test_manual_resolve_blocked_when_api_unavailable_f001(hass: HomeAssist
     assert coord.data["status"] == STATUS_UNCERTAIN
 
     mock.orders_status = 200
-    await coord.async_resolve_uncertain()
+    with pytest.raises(LuxWaterError):
+        await coord.async_resolve_uncertain()
+    assert coord.data["status"] == STATUS_UNCERTAIN
+    assert coord.data["pending_operation"] is not None
+
+    await coord.async_resolve_uncertain(force_manual=True)
     assert coord.data["status"] == STATUS_READY
+    assert coord.data["pending_operation"] is None
     await coord.async_shutdown()
 
 

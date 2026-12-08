@@ -14,6 +14,8 @@ from .const import (
     CONF_ADDRESS_ID,
     CONF_ADDRESS_NAME,
     CONF_COMMENT,
+    CONF_CONFIRMATION_DEVICE,
+    CONF_FORCE_RESOLVE_UNCERTAIN,
     CONF_LOGIN,
     CONF_MY_ENABLED,
     CONF_MY_EVENTS,
@@ -33,6 +35,10 @@ from .const import (
     QUEUE_ACTION_KEEP,
     STATUS_UNCERTAIN,
     is_valid_email,
+)
+from .coordinator import (
+    LuxWaterUncertainNeedsManualConfirmError,
+    get_mobile_app_devices,
 )
 
 
@@ -279,6 +285,23 @@ class LuxWaterOptionsFlow(config_entries.OptionsFlow):
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         self._entry = config_entry
         self._pending_options: dict[str, Any] | None = None
+        self._pending_my_queue = False
+
+    def _device_selector(self, devices: list[dict[str, str]]) -> selector.SelectSelector:
+        options = [
+            selector.SelectOptionDict(value=d["id"], label=d["name"])
+            for d in devices
+        ]
+        return selector.SelectSelector(
+            selector.SelectSelectorConfig(options=options)
+        )
+
+    async def _finish_options(self) -> FlowResult:
+        if self._pending_my_queue:
+            self._pending_my_queue = False
+            return await self.async_step_my_queue()
+        assert self._pending_options is not None
+        return self.async_create_entry(title="", data=self._pending_options)
 
     async def async_step_init(
         self,
@@ -291,6 +314,8 @@ class LuxWaterOptionsFlow(config_entries.OptionsFlow):
             coordinator is not None
             and (coordinator.data or {}).get("status") == STATUS_UNCERTAIN
         )
+        devices = get_mobile_app_devices(self.hass)
+        device_ids = {d["id"] for d in devices}
 
         addresses: list[dict[str, Any]] = []
         if current.get(CONF_ADDRESS_ID):
@@ -299,6 +324,7 @@ class LuxWaterOptionsFlow(config_entries.OptionsFlow):
                 "UF_NAME": current.get(CONF_ADDRESS_NAME) or current[CONF_ADDRESS_ID],
             })
 
+        need_manual_uncertain = False
         if user_input is not None:
             login = user_input[CONF_LOGIN].strip()
             password = user_input[CONF_PASSWORD]
@@ -311,9 +337,27 @@ class LuxWaterOptionsFlow(config_entries.OptionsFlow):
                 else:
                     addresses = fetched_addrs
 
+            req_conf = bool(
+                user_input.get(CONF_REQUIRE_CONFIRMATION, DEFAULT_REQUIRE_CONFIRMATION)
+            )
+            selected_device = str(
+                user_input.get(CONF_CONFIRMATION_DEVICE)
+                or current.get(CONF_CONFIRMATION_DEVICE)
+                or ""
+            ).strip()
+            if not errors and req_conf:
+                if not devices:
+                    errors["base"] = "no_mobile_devices"
+                elif bool(current.get(CONF_REQUIRE_CONFIRMATION, DEFAULT_REQUIRE_CONFIRMATION)) and (
+                    not selected_device or selected_device not in device_ids
+                ):
+                    errors["base"] = "confirmation_device_required"
+
             if not errors and is_uncertain and user_input.get(CONF_RESOLVE_UNCERTAIN) and coordinator:
                 try:
-                    await coordinator.async_resolve_uncertain()
+                    await coordinator.async_resolve_uncertain(force_manual=False)
+                except LuxWaterUncertainNeedsManualConfirmError:
+                    need_manual_uncertain = True
                 except LuxWaterError:
                     errors["base"] = "cannot_resolve_uncertain"
 
@@ -328,9 +372,8 @@ class LuxWaterOptionsFlow(config_entries.OptionsFlow):
                     CONF_ADDRESS_ID: addr_id,
                     CONF_ADDRESS_NAME: str(addr.get("UF_NAME")) if addr else current.get(CONF_ADDRESS_NAME, ""),
                     CONF_COMMENT: user_input.get(CONF_COMMENT, DEFAULT_COMMENT),
-                    CONF_REQUIRE_CONFIRMATION: bool(
-                        user_input.get(CONF_REQUIRE_CONFIRMATION, DEFAULT_REQUIRE_CONFIRMATION)
-                    ),
+                    CONF_REQUIRE_CONFIRMATION: req_conf,
+                    CONF_CONFIRMATION_DEVICE: selected_device if req_conf else str(current.get(CONF_CONFIRMATION_DEVICE) or ""),
                     CONF_MY_ENABLED: bool(user_input.get(CONF_MY_ENABLED, False)),
                     CONF_MY_URL: new_url,
                     CONF_MY_TOKEN: new_token,
@@ -340,15 +383,18 @@ class LuxWaterOptionsFlow(config_entries.OptionsFlow):
                 old_url = str(current.get(CONF_MY_URL, DEFAULT_MY_URL)).strip()
                 old_token = str(current.get(CONF_MY_TOKEN, "")).strip()
                 source_changed = (new_url != old_url) or (new_token != old_token)
-                if (
+                self._pending_options = options
+                self._pending_my_queue = bool(
                     source_changed
                     and coordinator is not None
                     and coordinator.notifier.queue_size > 0
-                ):
-                    self._pending_options = options
-                    return await self.async_step_my_queue()
+                )
 
-                return self.async_create_entry(title="", data=options)
+                if need_manual_uncertain:
+                    return await self.async_step_resolve_uncertain_confirm()
+                if req_conf and (not selected_device or selected_device not in device_ids):
+                    return await self.async_step_confirmation_device()
+                return await self._finish_options()
 
         addr_options = [
             selector.SelectOptionDict(
@@ -365,12 +411,20 @@ class LuxWaterOptionsFlow(config_entries.OptionsFlow):
             schema_dict[vol.Required(CONF_ADDRESS_ID, default=str(current.get(CONF_ADDRESS_ID, addr_options[0]["value"])))] = (
                 selector.SelectSelector(selector.SelectSelectorConfig(options=addr_options))
             )
+        req_conf_default = bool(current.get(CONF_REQUIRE_CONFIRMATION, DEFAULT_REQUIRE_CONFIRMATION))
         schema_dict.update({
             vol.Optional(CONF_COMMENT, default=current.get(CONF_COMMENT, DEFAULT_COMMENT)): str,
-            vol.Optional(
-                CONF_REQUIRE_CONFIRMATION,
-                default=bool(current.get(CONF_REQUIRE_CONFIRMATION, DEFAULT_REQUIRE_CONFIRMATION)),
-            ): bool,
+            vol.Optional(CONF_REQUIRE_CONFIRMATION, default=req_conf_default): bool,
+        })
+        if req_conf_default and devices:
+            dev_default = str(current.get(CONF_CONFIRMATION_DEVICE) or "")
+            dev_key = (
+                vol.Required(CONF_CONFIRMATION_DEVICE, default=dev_default)
+                if dev_default in device_ids
+                else vol.Required(CONF_CONFIRMATION_DEVICE)
+            )
+            schema_dict[dev_key] = self._device_selector(devices)
+        schema_dict.update({
             vol.Optional(CONF_MY_ENABLED, default=bool(current.get(CONF_MY_ENABLED, False))): bool,
             vol.Optional(CONF_MY_URL, default=current.get(CONF_MY_URL, DEFAULT_MY_URL)): str,
             vol.Optional(CONF_MY_TOKEN, default=current.get(CONF_MY_TOKEN, "")): str,
@@ -382,6 +436,59 @@ class LuxWaterOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(schema_dict),
+            errors=errors,
+        )
+
+    async def async_step_confirmation_device(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> FlowResult:
+        errors: dict[str, str] = {}
+        devices = get_mobile_app_devices(self.hass)
+        device_ids = {d["id"] for d in devices}
+        if user_input is not None and self._pending_options is not None:
+            selected = str(user_input.get(CONF_CONFIRMATION_DEVICE) or "").strip()
+            if not selected or selected not in device_ids:
+                errors["base"] = "confirmation_device_required"
+            else:
+                self._pending_options[CONF_CONFIRMATION_DEVICE] = selected
+                return await self._finish_options()
+
+        return self.async_show_form(
+            step_id="confirmation_device",
+            data_schema=vol.Schema({
+                vol.Required(CONF_CONFIRMATION_DEVICE): self._device_selector(devices),
+            }),
+            errors=errors,
+        )
+
+    async def async_step_resolve_uncertain_confirm(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> FlowResult:
+        errors: dict[str, str] = {}
+        coordinator = self.hass.data.get(DOMAIN, {}).get(self._entry.entry_id)
+        if user_input is not None and self._pending_options is not None:
+            if user_input.get(CONF_FORCE_RESOLVE_UNCERTAIN) and coordinator is not None:
+                try:
+                    await coordinator.async_resolve_uncertain(force_manual=True)
+                except LuxWaterError:
+                    errors["base"] = "cannot_resolve_uncertain"
+                else:
+                    if (
+                        self._pending_options.get(CONF_REQUIRE_CONFIRMATION)
+                        and not self._pending_options.get(CONF_CONFIRMATION_DEVICE)
+                    ):
+                        return await self.async_step_confirmation_device()
+                    return await self._finish_options()
+            else:
+                errors["base"] = "manual_confirm_required"
+
+        return self.async_show_form(
+            step_id="resolve_uncertain_confirm",
+            data_schema=vol.Schema({
+                vol.Required(CONF_FORCE_RESOLVE_UNCERTAIN, default=False): bool,
+            }),
             errors=errors,
         )
 

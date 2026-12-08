@@ -15,6 +15,7 @@ from custom_components.lux_water.const import (
     CONF_ADDRESS_ID,
     CONF_ADDRESS_NAME,
     CONF_COMMENT,
+    CONF_CONFIRMATION_DEVICE,
     CONF_LOGIN,
     CONF_MY_ENABLED,
     CONF_MY_EVENTS,
@@ -71,10 +72,13 @@ def _make_entry(
     entry_id: str = "conf-1",
     require_confirmation: bool | None = None,
     my_enabled: bool = False,
+    confirmation_device: str | None = "mobile_app_iphone",
 ) -> ConfigEntry:
     options: dict[str, Any] = {}
     if require_confirmation is not None:
         options[CONF_REQUIRE_CONFIRMATION] = require_confirmation
+    if require_confirmation and confirmation_device:
+        options[CONF_CONFIRMATION_DEVICE] = confirmation_device
     return ConfigEntry(
         version=2,
         minor_version=1,
@@ -109,6 +113,7 @@ async def test_default_confirmation_off_and_options_flow_persistence(
 
     mock = LuxWaterMockServer()
     _patch_lux_api(monkeypatch, mock)
+    _register_notify_recorder(hass)
 
     entry = _make_entry(entry_id="opt-conf-1")
     await hass.config_entries.async_add(entry)
@@ -118,6 +123,7 @@ async def test_default_confirmation_off_and_options_flow_persistence(
     assert opt_res["type"] == FlowResultType.FORM
     schema_keys = {str(k) for k in opt_res["data_schema"].schema}
     assert CONF_REQUIRE_CONFIRMATION in schema_keys
+    assert CONF_CONFIRMATION_DEVICE not in schema_keys
 
     opt_res = await hass.config_entries.options.async_configure(
         opt_res["flow_id"],
@@ -133,10 +139,18 @@ async def test_default_confirmation_off_and_options_flow_persistence(
             CONF_MY_EVENTS: list(DEFAULT_MY_EVENTS),
         },
     )
+    assert opt_res["type"] == FlowResultType.FORM
+    assert opt_res["step_id"] == "confirmation_device"
+
+    opt_res = await hass.config_entries.options.async_configure(
+        opt_res["flow_id"],
+        {CONF_CONFIRMATION_DEVICE: "mobile_app_iphone"},
+    )
     assert opt_res["type"] == FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
 
     assert entry.options[CONF_REQUIRE_CONFIRMATION] is True
+    assert entry.options[CONF_CONFIRMATION_DEVICE] == "mobile_app_iphone"
     coord = hass.data[DOMAIN][entry.entry_id]
     assert coord._cfg()[CONF_REQUIRE_CONFIRMATION] is True
     assert await hass.config_entries.async_unload(entry.entry_id)

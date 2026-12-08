@@ -227,3 +227,19 @@ class LuxWaterApi:
         if not isinstance(parsed, list):
             raise LuxWaterError("Invalid order history format")
         return parsed
+
+    async def get_order_detail(self, order_id: str) -> dict[str, Any] | None:
+        try:
+            resp = await self._client.get(f"{BASE_URL}/personal/order/{order_id}/")
+            if resp.status_code != 200:
+                return None
+            if resp.headers.get("content-type", "").startswith("application/json"):
+                data = resp.json()
+                return data if isinstance(data, dict) else None
+            m = re.search(r':order-data="([^"]*)"', resp.text)
+            if m:
+                parsed = json.loads(html.unescape(m.group(1)))
+                return parsed if isinstance(parsed, dict) else None
+        except Exception:
+            return None
+        return None

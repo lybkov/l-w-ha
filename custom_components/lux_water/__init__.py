@@ -22,6 +22,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not is_valid_email(cfg.get(CONF_LOGIN)):
         raise ConfigEntryAuthFailed("Email authorization required")
 
+    if old_coord := hass.data.get(DOMAIN, {}).pop(entry.entry_id, None):
+        await old_coord.async_shutdown()
+
     coordinator = LuxWaterCoordinator(hass, entry)
     await coordinator.async_initialize()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
@@ -36,7 +39,9 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not unload_ok:
+        return False
     coordinator: LuxWaterCoordinator | None = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
     if coordinator:
         await coordinator.async_shutdown()
-    return unload_ok
+    return True

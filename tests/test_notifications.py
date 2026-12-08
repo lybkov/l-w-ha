@@ -137,7 +137,7 @@ async def test_http_codes_retry_after_and_test_notification_queue(
     for _ in range(30):
         if n.status == MY_STATUS_CONNECTED and n.queue_size == 0:
             break
-        await asyncio.sleep(0.02)
+        await orig_sleep(0.02)
     assert n.status == MY_STATUS_CONNECTED
     assert len(set(seen_ids)) == 1
     assert len(seen_ids) == 3
@@ -147,7 +147,7 @@ async def test_http_codes_retry_after_and_test_notification_queue(
     for _ in range(20):
         if n.status == MY_STATUS_ERROR and n.queue_size == 0:
             break
-        await asyncio.sleep(0.02)
+        await orig_sleep(0.02)
     assert n.status == MY_STATUS_ERROR
 
     await n.async_enqueue(EVENT_ORDER_SUCCESS, "evt-422", "T", "M", "success")

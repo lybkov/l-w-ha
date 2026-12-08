@@ -15,6 +15,7 @@
           "address_id": "Delivery address",
           "comment": "Order comment",
           "require_confirmation": "Require order confirmation",
+          "confirmation_device": "Confirmation device",
           "my_enabled": "Send My notifications",
           "my_url": "API URL",
           "my_token": "API Token",
@@ -60,6 +61,7 @@
           "address_id": "Delivery address",
           "comment": "Order comment",
           "require_confirmation": "Require order confirmation",
+          "confirmation_device": "Confirmation device",
           "my_enabled": "Send My notifications",
           "my_url": "API URL",
           "my_token": "API Token",
@@ -67,7 +69,25 @@
           "resolve_uncertain": "Confirm order history checked and unlock ordering"
         },
         "data_description": {
-          "require_confirmation": "Ask for confirmation before placing a water order."
+          "require_confirmation": "Ask for confirmation before placing a water order.",
+          "confirmation_device": "Confirmation requests will be sent only to the selected device."
+        }
+      },
+      "confirmation_device": {
+        "title": "Confirmation Device",
+        "description": "Select the mobile device to receive order confirmation requests (5-minute timeout).",
+        "data": {
+          "confirmation_device": "Confirmation device"
+        },
+        "data_description": {
+          "confirmation_device": "Confirmation requests will be sent only to the selected device."
+        }
+      },
+      "resolve_uncertain_confirm": {
+        "title": "Manual Order Unlock",
+        "description": "The order was not found in history, but may have been accepted by the server. Manual unlock carries the risk of a duplicate order. Order history will be re-checked before unlocking.",
+        "data": {
+          "force_resolve_uncertain": "I checked the order history and accept the duplicate order risk"
         }
       },
       "my_queue": {
@@ -84,7 +104,10 @@
       "cannot_connect": "Failed to connect to Lux Water.",
       "captcha_required": "CAPTCHA or SMS confirmation required.",
       "no_addresses": "No saved delivery addresses found.",
-      "cannot_resolve_uncertain": "Failed to verify order history. Ordering remains locked."
+      "cannot_resolve_uncertain": "Failed to verify order history. Ordering remains locked.",
+      "no_mobile_devices": "No Home Assistant Mobile App devices found for confirmation.",
+      "confirmation_device_required": "Select a mobile device for order confirmation.",
+      "manual_confirm_required": "Confirm the duplicate order risk to unlock ordering."
     }
   },
   "selector": {
